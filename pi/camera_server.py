@@ -111,11 +111,16 @@ def set_night(camera, on):
         camera.framerate = 10
         camera.iso = 800
         camera.exposure_mode = 'night'
+        # brighten the dark part of the room (a lit doorway would otherwise set the exposure)
+        camera.exposure_compensation = 12
+        camera.meter_mode = 'backlit'
         camera.color_effects = (128, 128)
     else:
         camera.framerate = FPS
         camera.iso = 0
         camera.exposure_mode = 'auto'
+        camera.exposure_compensation = 0
+        camera.meter_mode = 'average'
         camera.color_effects = None
     camera.start_recording(frames, format='mjpeg', quality=15)
     logging.info('night mode %s', 'on' if on else 'off')
