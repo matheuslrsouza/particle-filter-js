@@ -52,6 +52,9 @@ export const DEFAULT_NAV: NavParams = {
   weightSmooth: 0.35,
 }
 
+/** log-odds above which a cell is a wall for planning (the map draws walls from 0.5) */
+const WALL_LOG_ODDS = 0.25
+
 /** Cell kinds on the planning grid. */
 const FREE = 0
 const UNKNOWN = 1
@@ -105,30 +108,42 @@ export function planRoute(map: OccupancyGrid, start: Vec2, goal: Vec2, p: NavPar
       kind[i] = FREE
       continue
     }
-    if (l > 0.5) {
+    // a faint wall (hit a few times, or fading) still counts: crossing it is worse than a detour
+    if (l > WALL_LOG_ODDS) {
       dist[i] = 0
       queue.push(i)
     }
     kind[i] = l < -0.2 ? FREE : UNKNOWN
   }
   const reach = Math.ceil((p.inflate + p.comfort) / res)
-  for (let head = 0; head < queue.length; head++) {
-    const i = queue[head]
-    const d = dist[i] + 1
-    if (d > reach) continue
-    const x = i % n
-    const y = (i / n) | 0
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const xx = x + dx
-        const yy = y + dy
-        if (xx < 0 || yy < 0 || xx >= n || yy >= n) continue
-        const j = yy * n + xx
-        if (dist[j] > d) {
-          dist[j] = d
-          queue.push(j)
-        }
+  // Euclidean distance to the nearest wall cell, stamped around each wall cell up to `reach`.
+  // (Counting 8-connected steps measured diagonal distances up to 41% short, which closed corridors
+  // running at 45° on the map and sent the robot around.)
+  const ox: number[] = []
+  const oy: number[] = []
+  const od: number[] = []
+  for (let dy = -reach; dy <= reach; dy++) {
+    for (let dx = -reach; dx <= reach; dx++) {
+      const d = Math.hypot(dx, dy)
+      if (d > 0 && d <= reach) {
+        ox.push(dx)
+        oy.push(dy)
+        od.push(d)
       }
+    }
+  }
+  const m = ox.length
+  for (const w of queue) {
+    const wx = w % n
+    const wy = (w / n) | 0
+    // only walls on the edge of free space matter (the inside of a thick wall is covered by its edge)
+    if (wx > 0 && wy > 0 && wx < n - 1 && wy < n - 1 && dist[w - 1] === 0 && dist[w + 1] === 0 && dist[w - n] === 0 && dist[w + n] === 0) continue
+    for (let q = 0; q < m; q++) {
+      const x = wx + ox[q]
+      const y = wy + oy[q]
+      if (x < 0 || y < 0 || x >= n || y >= n) continue
+      const k = y * n + x
+      if (od[q] < dist[k]) dist[k] = od[q]
     }
   }
   const inflateCells = p.inflate / res
