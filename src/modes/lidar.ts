@@ -578,6 +578,7 @@ export function startLidar(): void {
     show: false,
     videoMode: 'raw' as 'raw' | 'yolo',
     light: 'auto' as 'auto' | 'day' | 'night',
+    size: 'medium' as 'small' | 'medium' | 'large' | 'huge',
     mapObjects: true,
     yaw: 0,
     minConf: 0.5,
@@ -691,6 +692,34 @@ export function startLidar(): void {
       camBox.hidden = !on
       setVideoSource()
     })
+  const applySize = () => {
+    camBox.dataset.size = camera.size
+    try {
+      localStorage.setItem('lidar.camSize', camera.size)
+    } catch {
+      /* storage blocked */
+    }
+    requestAnimationFrame(drawBoxes)
+  }
+  try {
+    camera.size = (localStorage.getItem('lidar.camSize') as typeof camera.size) ?? camera.size
+  } catch {
+    /* storage blocked */
+  }
+  const sizeCtrl = camF
+    .add(camera, 'size', { Small: 'small', Medium: 'medium', Large: 'large', 'Very large': 'huge' })
+    .name('Video size')
+    .onChange(applySize)
+  // double-click the video: very large ↔ the size before
+  let before: typeof camera.size = 'medium'
+  camBox.addEventListener('dblclick', () => {
+    if (camera.size === 'huge') sizeCtrl.setValue(before)
+    else {
+      before = camera.size
+      sizeCtrl.setValue('huge')
+    }
+  })
+  applySize()
   camF
     .add(camera, 'videoMode', { 'Raw video + boxes (smooth)': 'raw', 'YOLO annotated video': 'yolo' })
     .name('Video')
